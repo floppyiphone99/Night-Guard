@@ -125,6 +125,18 @@ button:hover {
     max-width: 600px;
 }
 
+#instructions ul {
+    list-style: disc;
+    margin: 1rem 0;
+    padding-left: 1.5rem;
+    text-align: left;
+}
+
+#instructions li {
+    margin: 0.5rem 0;
+    max-width: 700px;
+}
+
 /* Game Screen */
 #game {
     background: #000;

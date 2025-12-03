@@ -16,6 +16,11 @@ class NightGuardGame {
         this.customAI = { shadow: 1, whisper: 1 }; // Custom AI levels for Night 7
         this.achievements = this.loadAchievements();
         this.gameAmbiancePlaying = false;
+        this.isLevel35Challenge = false;
+
+        // Gameplay tuning values (can be customized)
+        this.entitySpeedMultiplier = 1;
+        this.nightDurationMinutes = 6;
         
         // Customization data
         this.customizations = this.loadCustomizations();
@@ -25,9 +30,11 @@ class NightGuardGame {
         this.editingEntity = null;
         this.editingCamera = null;
 
+        this.applyGameplayCustomizations();
         this.initializeEntities();
         this.setupEventListeners();
         this.setupAudio();
+        this.updateCameraButtons();
     }
 
     initializeEntities() {
@@ -463,7 +470,8 @@ class NightGuardGame {
 
     getMoveInterval() {
         const baseInterval = 180 - (this.currentNight * 20);
-        return Math.max(30, baseInterval + Math.random() * 60);
+        const speedFactor = Math.max(0.25, this.entitySpeedMultiplier);
+        return Math.max(30, (baseInterval + Math.random() * 60) / speedFactor);
     }
 
     showScreen(screenId) {
@@ -478,6 +486,7 @@ class NightGuardGame {
         this.showScreen('menu');
         this.stopGame();
         this.stopGameAmbiance();
+        document.getElementById('customize-screen').classList.remove('active');
         this.updateMenuDisplay();
         // Start menu music after a brief delay
         setTimeout(() => {
@@ -520,6 +529,7 @@ class NightGuardGame {
 
     startGame() {
         this.showScreen('game');
+        document.getElementById('customize-screen').classList.remove('active');
         this.resetGame();
         this.gameState = 'playing';
         this.startGameLoop();
@@ -537,6 +547,9 @@ class NightGuardGame {
         this.rightLightOn = false;
         this.currentCamera = 1;
         this.cameraActive = false;
+        this.isLevel35Challenge = false;
+
+        this.applyGameplayCustomizations();
 
         this.initializeEntities();
         this.updateUI();
@@ -575,8 +588,8 @@ class NightGuardGame {
         // Update entities
         this.updateEntities();
 
-        // Check win condition (6 AM = 360 minutes)
-        if (this.time >= 360) {
+        // Check win condition based on configured night length
+        if (this.time >= this.nightDurationMinutes * 60) {
             this.winNight();
             return;
         }
@@ -611,13 +624,16 @@ class NightGuardGame {
         this.entities.forEach(entity => {
             entity.moveTimer += 1;
 
+            const nightLengthSeconds = Math.max(1, this.nightDurationMinutes * 60);
+            const nightProgress = this.time / nightLengthSeconds;
+
             // Calculate aggressiveness based on night and time
             if (this.currentNight === 7) {
                 // Use custom AI values for Night 7 (1-35 scale)
-                entity.aggressiveness = (this.customAI[entity.id] / 10) + (this.time / 360);
+                entity.aggressiveness = (this.customAI[entity.id] / 10) + nightProgress;
             } else {
                 // Progressive difficulty throughout the night
-                const timeMultiplier = 1 + (this.time / 240); // Gets harder as night progresses
+                const timeMultiplier = 1 + nightProgress * 1.5; // Gets harder as night progresses
                 entity.aggressiveness = this.getBaseAggressiveness() * timeMultiplier;
             }
 
@@ -800,12 +816,7 @@ class NightGuardGame {
 
     updateCameraFeed() {
         const feed = document.getElementById('camera-feed');
-        const cameraNames = {
-            1: this.customizations.cameraNames?.[0] || 'Main Entrance',
-            2: this.customizations.cameraNames?.[1] || 'East Hallway', 
-            3: this.customizations.cameraNames?.[2] || 'Storage Room',
-            4: this.customizations.cameraNames?.[3] || 'Kitchen Area'
-        };
+        const cameraName = this.getCameraName(this.currentCamera);
 
         // Check if any entities are visible on this camera
         const entitiesHere = this.entities.filter(e => e.position === this.currentCamera);
@@ -832,7 +843,7 @@ class NightGuardGame {
 
                 <div class="camera-hud">
                     <div class="camera-title">
-                        CAM ${this.currentCamera} - ${cameraNames[this.currentCamera]}
+                        CAM ${this.currentCamera} - ${cameraName}
                     </div>
                     <div class="camera-timestamp">
                         REC ● ${this.getTimestamp()}
@@ -1004,9 +1015,8 @@ class NightGuardGame {
         this.customAI.whisper = parseInt(document.getElementById('whisper-ai').value);
 
         // Check if both are at max level (35)
-        if (this.customAI.shadow === 35 && this.customAI.whisper === 35) {
-            this.isLevel35Challenge = true;
-        }
+        this.isLevel35Challenge =
+            this.customAI.shadow === 35 && this.customAI.whisper === 35;
 
         document.getElementById('custom-ai-screen').classList.remove('active');
         this.startGame();
@@ -1096,18 +1106,23 @@ class NightGuardGame {
         this.customizations = customizations;
         this.saveCustomizations();
         this.applyVisualCustomizations();
+        this.applyGameplayCustomizations();
         this.showMessage('✅ Customizations applied successfully!');
     }
 
     applyVisualCustomizations() {
         const root = document.documentElement;
-        root.style.setProperty('--primary-color', this.customizations.primaryColor);
-        root.style.setProperty('--secondary-color', this.customizations.secondaryColor);
-        root.style.setProperty('--text-color', this.customizations.textColor);
+        const primaryColor = this.customizations.primaryColor || '#ff6b6b';
+        const secondaryColor = this.customizations.secondaryColor || '#4ecdc4';
+        const textColor = this.customizations.textColor || '#ffffff';
+        root.style.setProperty('--primary-color', primaryColor);
+        root.style.setProperty('--secondary-color', secondaryColor);
+        root.style.setProperty('--text-color', textColor);
 
         // Apply office theme
         const officeView = document.getElementById('office-view');
-        officeView.className = `view ${this.customizations.officeTheme}-theme`;
+        const officeTheme = this.customizations.officeTheme || 'default';
+        officeView.className = `view ${officeTheme}-theme`;
 
         // Update camera button names
         const camButtons = document.querySelectorAll('.cam-btn');
@@ -1122,6 +1137,14 @@ class NightGuardGame {
             this.entities[0].name = this.customizations.entityNames[0] || 'Shadow Entity';
             if (this.entities[1]) this.entities[1].name = this.customizations.entityNames[1] || 'Whisper Ghost';
         }
+
+        this.updateCameraButtons();
+    }
+
+    applyGameplayCustomizations() {
+        this.powerDrain = this.customizations.powerDrainRate || 1;
+        this.entitySpeedMultiplier = this.customizations.entitySpeed || 1;
+        this.nightDurationMinutes = this.customizations.nightDuration || 6;
     }
 
     resetCustomizations() {
@@ -1129,6 +1152,7 @@ class NightGuardGame {
         this.saveCustomizations();
         this.loadCustomizationUI();
         this.applyVisualCustomizations();
+        this.applyGameplayCustomizations();
         this.showMessage('🔄 Customizations reset to defaults!');
     }
 
@@ -1372,12 +1396,13 @@ document.getElementById('custom-btn').addEventListener('click', () => {
                 const parser = new DOMParser();
                 const xmlDoc = parser.parseFromString(e.target.result, 'text/xml');
                 const customizations = this.parseModXML(xmlDoc);
-                
+
                 this.customizations = customizations;
                 this.saveCustomizations();
                 this.loadCustomizationUI();
                 this.applyVisualCustomizations();
-                
+                this.applyGameplayCustomizations();
+
                 this.showMessage('✅ Mod configuration imported successfully!');
             } catch (error) {
                 this.showMessage('❌ Error importing mod configuration.');
@@ -1731,7 +1756,7 @@ Enjoy your custom horror experience! 👻
         for (let i = 1; i <= 4; i++) {
             const camera = {
                 id: i,
-                name: this.getDefaultCameraName(i),
+                name: this.getCameraName(i),
                 description: `Default camera ${i}`,
                 powerDrain: 1,
                 quality: 'medium',
@@ -1762,6 +1787,27 @@ Enjoy your custom horror experience! 👻
             4: [3]
         };
         return connections[id] || [];
+    }
+
+    getCameraName(id) {
+        if (id <= 4 && this.customizations.cameraNames?.[id - 1]) {
+            return this.customizations.cameraNames[id - 1];
+        }
+
+        const customCamera = this.customCameras.find(camera => camera.id === id);
+        if (customCamera) {
+            return customCamera.name || `Camera ${id}`;
+        }
+
+        return this.getDefaultCameraName(id);
+    }
+
+    updateCameraButtons() {
+        document.querySelectorAll('.cam-btn').forEach(btn => {
+            const cameraId = parseInt(btn.dataset.cam);
+            const camName = this.getCameraName(cameraId);
+            btn.textContent = `CAM ${cameraId} - ${camName}`;
+        });
     }
 
     createCameraCard(camera, isCustom) {
